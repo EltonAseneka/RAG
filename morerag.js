@@ -1,9 +1,9 @@
 /**
  * @fileoverview morerag.js - Document Path Utilities and Multi-Document RAG Operations.
- * 
+ *
  * Provides robust file system utilities, document format detection, directory ingestion,
  * structured logging, and multi-document retrieval-augmented generation (RAG) capabilities.
- * 
+ *
  * @module morerag
  */
 
@@ -11,6 +11,7 @@ const path = require('path');
 const fs = require('fs');
 const { ValidationError } = require('./lib/errors');
 const { logger } = require('./lib/logger');
+const { parseQueryMultipleDocumentsInput } = require('./lib/schemas');
 
 /**
  * Supported document file extensions for ingestion and vector indexing.
@@ -21,10 +22,10 @@ const SUPPORTED_EXTENSIONS = Object.freeze(['pdf', 'docx', 'txt', 'md']);
 /**
  * Extracts the file extension in normalized, lowercase form without the leading dot.
  * Works consistently across both Windows and POSIX paths.
- * 
+ *
  * @param {string} filePath - Path or filename to inspect.
  * @returns {string} Lowercase extension (e.g., 'pdf', 'docx') or empty string if none.
- * 
+ *
  * @example
  * getFileExtension('documents/report.PDF'); // returns 'pdf'
  * getFileExtension('archive.tar.gz');      // returns 'gz'
@@ -43,11 +44,11 @@ function getFileExtension(filePath) {
 
 /**
  * Validates whether a given file path has a supported extension.
- * 
+ *
  * @param {string} filePath - Path to the file.
  * @param {string[]} [allowed=SUPPORTED_EXTENSIONS] - Array of allowed extensions.
  * @returns {boolean} True if file extension is supported, false otherwise.
- * 
+ *
  * @example
  * isSupportedFileType('doc.pdf'); // returns true
  * isSupportedFileType('notes.exe'); // returns false
@@ -55,17 +56,17 @@ function getFileExtension(filePath) {
 function isSupportedFileType(filePath, allowed = SUPPORTED_EXTENSIONS) {
     const ext = getFileExtension(filePath);
     if (!ext) return false;
-    const normalizedAllowed = allowed.map(e => e.toLowerCase().replace(/^\./, ''));
+    const normalizedAllowed = allowed.map((e) => e.toLowerCase().replace(/^\./, ''));
     return normalizedAllowed.includes(ext);
 }
 
 /**
  * Extracts a safe, cross-platform base filename without directory path or extension.
  * Correctly handles both POSIX (/) and Windows (\) separators regardless of the host OS.
- * 
+ *
  * @param {string} filePath - Full or relative file path.
  * @returns {string} Clean base filename without extension.
- * 
+ *
  * @example
  * getSafeBasename('files/how_to_create_pdf_Gresham_Norman_CV_Clean.docx');
  * // returns 'how_to_create_pdf_Gresham_Norman_CV_Clean'
@@ -85,7 +86,7 @@ function getSafeBasename(filePath) {
 
 /**
  * Ensures that a target directory exists, creating all parent directories if necessary.
- * 
+ *
  * @param {string} dirPath - Directory path to verify or create.
  * @returns {string} The resolved absolute path of the created/verified directory.
  * @throws {ValidationError} If directory path is invalid.
@@ -104,26 +105,28 @@ function ensureDirectoryExists(dirPath) {
 
 /**
  * Computes the normalized storage path for a document's vector database index.
- * 
+ *
  * @param {string} docPath - Path to the document.
  * @param {string} [baseDir='./vector/vector-db'] - Base directory for vector stores.
  * @returns {string} Resolved directory path for the document's vector index.
  * @throws {ValidationError} If document path is invalid.
- * 
+ *
  * @example
  * getVectorStorePath('files/book.pdf'); // './vector/vector-db/book'
  */
 function getVectorStorePath(docPath, baseDir = './vector/vector-db') {
     const baseName = getSafeBasename(docPath);
     if (!baseName) {
-        throw new ValidationError(`Cannot compute vector store path from invalid document path: "${docPath}"`, { docPath });
+        throw new ValidationError(`Cannot compute vector store path from invalid document path: "${docPath}"`, {
+            docPath
+        });
     }
     return path.join(baseDir, baseName);
 }
 
 /**
  * Scans a directory recursively or shallowly to find all supported document files.
- * 
+ *
  * @param {string} dirPath - Path to the directory to scan.
  * @param {Object} [options={}] - Scan options.
  * @param {boolean} [options.recursive=false] - Whether to scan subdirectories recursively.
@@ -156,7 +159,7 @@ function listSupportedDocuments(dirPath, options = {}) {
 /**
  * Multi-Document RAG Query Executor.
  * Queries across multiple documents using RAG, collecting context and answers.
- * 
+ *
  * @param {Object} params - Query parameters.
  * @param {string[]} params.docPaths - Array of document paths to query against.
  * @param {string} params.query - Question to ask across the documents.
@@ -165,13 +168,8 @@ function listSupportedDocuments(dirPath, options = {}) {
  * @returns {Promise<Array<{docPath: string, answer: string, success: boolean, error?: string}>>}
  * @throws {ValidationError} If docPaths or query is invalid.
  */
-async function queryMultipleDocuments({ docPaths, query, ragFunction, options = {} }) {
-    if (!Array.isArray(docPaths) || docPaths.length === 0) {
-        throw new ValidationError('docPaths must be a non-empty array of file paths.', { docPaths });
-    }
-    if (!query || typeof query !== 'string') {
-        throw new ValidationError('query must be a non-empty string.', { query });
-    }
+async function queryMultipleDocuments(params = {}) {
+    const { docPaths, query, ragFunction, options } = parseQueryMultipleDocumentsInput(params);
 
     const fn = ragFunction || require('./rag').documentRag;
     const results = [];
@@ -206,7 +204,7 @@ async function queryMultipleDocuments({ docPaths, query, ragFunction, options = 
 
 /**
  * Batch-indexes multiple documents into their respective vector databases.
- * 
+ *
  * @param {string[]} docPaths - Array of document paths to index.
  * @param {Object} [options={}] - Options passed to indexer.
  * @param {Function} [options.indexerFunction] - Injected vector store creator.
@@ -219,10 +217,12 @@ async function batchIndexDocuments(docPaths, options = {}) {
     }
 
     const { indexerFunction } = options;
-    const indexer = indexerFunction || (async (p) => {
-        const rag = require('./rag');
-        return rag.loadAndIndexDocument(p, options);
-    });
+    const indexer =
+        indexerFunction ||
+        (async (p) => {
+            const rag = require('./rag');
+            return rag.loadAndIndexDocument(p, options);
+        });
 
     const results = [];
     for (const docPath of docPaths) {
@@ -236,7 +236,13 @@ async function batchIndexDocuments(docPaths, options = {}) {
                 errorCode: err.code || 'UNKNOWN_ERROR',
                 error: err.message
             });
-            results.push({ docPath, indexed: false, vectorPath, error: err.message, errorCode: err.code || 'UNKNOWN_ERROR' });
+            results.push({
+                docPath,
+                indexed: false,
+                vectorPath,
+                error: err.message,
+                errorCode: err.code || 'UNKNOWN_ERROR'
+            });
         }
     }
     return results;

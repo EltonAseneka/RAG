@@ -162,7 +162,7 @@ describe('morerag.js - File & Path Utilities', () => {
         it('should find all supported document files in a directory', () => {
             const files = listSupportedDocuments(testScanDir);
             assert.equal(files.length, 3);
-            const baseNames = files.map(f => path.basename(f)).sort();
+            const baseNames = files.map((f) => path.basename(f)).sort();
             assert.deepEqual(baseNames, ['doc1.pdf', 'doc2.docx', 'notes.txt']);
         });
 
@@ -238,10 +238,10 @@ describe('morerag.js - Multi-Document RAG Operations', () => {
                 return { indexed: true };
             };
 
-            const results = await batchIndexDocuments(
-                ['valid1.pdf', 'corrupted.pdf', 'valid2.pdf'],
-                { indexerFunction: mockIndexer, baseDir: './vector/test-db' }
-            );
+            const results = await batchIndexDocuments(['valid1.pdf', 'corrupted.pdf', 'valid2.pdf'], {
+                indexerFunction: mockIndexer,
+                baseDir: './vector/test-db'
+            });
 
             assert.equal(results.length, 3);
             assert.equal(results[0].indexed, true);

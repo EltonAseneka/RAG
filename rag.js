@@ -1,10 +1,10 @@
 /**
  * @fileoverview rag.js - Production-ready Retrieval-Augmented Generation (RAG) Engine.
- * 
+ *
  * Provides end-to-end document loading, text chunking, vector indexing (HNSWLib/Memory),
  * semantic retrieval, and LLM-powered question answering with source attribution,
  * structured logging, and typed error handling.
- * 
+ *
  * @module rag
  */
 
@@ -24,11 +24,7 @@ const { MemoryVectorStore } = require('@langchain/classic/vectorstores/memory');
 const { createStuffDocumentsChain } = require('@langchain/classic/chains/combine_documents');
 const { createRetrievalChain } = require('@langchain/classic/chains/retrieval');
 
-const {
-    getFileExtension,
-    getSafeBasename,
-    ensureDirectoryExists
-} = require('./morerag');
+const { getFileExtension, getSafeBasename, ensureDirectoryExists } = require('./morerag');
 
 const {
     ValidationError,
@@ -41,6 +37,7 @@ const {
 } = require('./lib/errors');
 
 const { logger } = require('./lib/logger');
+const { parseDocumentRagInput } = require('./lib/schemas');
 
 /**
  * Default configuration values for the RAG pipeline.
@@ -93,7 +90,7 @@ class SimpleTextLoader {
 
 /**
  * Resolves appropriate LangChain document loader based on file extension.
- * 
+ *
  * @param {string} filePath - Path to document file.
  * @returns {PDFLoader|DocxLoader|SimpleTextLoader} Initialized document loader instance.
  * @throws {ValidationError} If filePath is invalid.
@@ -126,7 +123,7 @@ function getLoaderForDocument(filePath) {
 
 /**
  * Loads a document and splits it into semantic chunks.
- * 
+ *
  * @param {string} docPath - Path to target document.
  * @param {Object} [options={}] - Chunking options.
  * @param {number} [options.chunkSize=1000] - Size of each chunk in characters.
@@ -156,7 +153,7 @@ async function loadAndSplitDocument(docPath, options = {}) {
 
 /**
  * Initializes embedding model based on available environment credentials or user override.
- * 
+ *
  * @param {Object} [options={}] - Embedding configuration options.
  * @param {Object} [options.embeddings] - Custom embeddings instance (e.g. for testing).
  * @param {'openai'|'google'} [options.provider] - Explicit embeddings provider choice.
@@ -202,7 +199,7 @@ function getEmbeddings(options = {}) {
 
 /**
  * Initializes Chat LLM instance with configurable parameters.
- * 
+ *
  * @param {Object} [options={}] - LLM configuration options.
  * @param {Object} [options.llm] - Injected LLM instance for testing.
  * @param {string} [options.modelName] - Model identifier (e.g., 'gemini-1.5-flash').
@@ -246,7 +243,7 @@ function isHNSWLibAvailable() {
 
 /**
  * Checks whether a valid HNSWLib vector store index exists on disk.
- * 
+ *
  * @param {string} indexPath - Directory path where vector index is stored.
  * @returns {boolean} True if the index files exist, false otherwise.
  */
@@ -262,7 +259,7 @@ function isVectorStoreCached(indexPath) {
 /**
  * Retrieves existing vector store from disk or creates and persists a new one.
  * Falls back to in-memory store if disk persistence is disabled.
- * 
+ *
  * @param {Array<import('@langchain/core/documents').Document>} splitDocs - Chunks to index.
  * @param {Object} embeddings - Embeddings model instance.
  * @param {Object} [options={}] - Vector store options.
@@ -307,7 +304,7 @@ async function getOrCreateVectorStore(splitDocs, embeddings, options = {}) {
         fs.writeFileSync(argsPath, JSON.stringify({ space: 'cosine' }, null, 2));
     }
     if (!fs.existsSync(docstorePath)) {
-        const serialized = splitDocs.map(d => [d.pageContent, d.metadata]);
+        const serialized = splitDocs.map((d) => [d.pageContent, d.metadata]);
         fs.writeFileSync(docstorePath, JSON.stringify(serialized, null, 2));
     }
 
@@ -316,7 +313,7 @@ async function getOrCreateVectorStore(splitDocs, embeddings, options = {}) {
 
 /**
  * Constructs the runnable LangChain RAG pipeline.
- * 
+ *
  * @param {Object} params - Chain parameters.
  * @param {Object} params.llm - Chat model instance.
  * @param {Object} params.vectorStore - Vector store instance.
@@ -324,7 +321,12 @@ async function getOrCreateVectorStore(splitDocs, embeddings, options = {}) {
  * @param {string} [params.promptTemplate] - Custom prompt template string.
  * @returns {Promise<Object>} LangChain retrieval chain instance.
  */
-async function createRagChain({ llm, vectorStore, k = DEFAULT_CONFIG.k, promptTemplate = DEFAULT_CONFIG.defaultPrompt }) {
+async function createRagChain({
+    llm,
+    vectorStore,
+    k = DEFAULT_CONFIG.k,
+    promptTemplate = DEFAULT_CONFIG.defaultPrompt
+}) {
     const prompt = ChatPromptTemplate.fromTemplate(promptTemplate);
     const combineDocsChain = await createStuffDocumentsChain({
         llm,
@@ -341,7 +343,7 @@ async function createRagChain({ llm, vectorStore, k = DEFAULT_CONFIG.k, promptTe
 
 /**
  * Executes an end-to-end RAG query against a document.
- * 
+ *
  * @param {string} docPath - Path to the document file (.pdf, .docx, .txt, .md).
  * @param {string} [query] - Question to ask against document context.
  * @param {Object} [options={}] - Pipeline configuration options.
@@ -354,15 +356,13 @@ async function createRagChain({ llm, vectorStore, k = DEFAULT_CONFIG.k, promptTe
  * @returns {Promise<{answer: string, context: Array<Object>, executionTimeMs: number, sourceDoc: string}>}
  * @throws {ValidationError} If docPath is invalid.
  * @throws {DocumentNotFoundError} If document cannot be found.
- * 
+ *
  * @example
  * const result = await documentRag('files/manual.pdf', 'How do I reset password?');
  * console.log(result.answer);
  */
 async function documentRag(docPath, query = 'Compare B-Trees and LSM Trees according to the book.', options = {}) {
-    if (!docPath || typeof docPath !== 'string') {
-        throw new ValidationError('docPath must be a non-empty string.', { docPath });
-    }
+    ({ docPath, query, options } = parseDocumentRagInput(docPath, query, options));
 
     const startTime = Date.now();
     const resolvedDocPath = path.resolve(docPath);
@@ -422,7 +422,7 @@ async function documentRag(docPath, query = 'Compare B-Trees and LSM Trees accor
 /**
  * Loads and indexes a document into the vector database without executing a question query.
  * Useful for pre-indexing and batch processing.
- * 
+ *
  * @param {string} docPath - Path to target document.
  * @param {Object} [options={}] - Ingestion options.
  * @returns {Promise<{indexPath: string, chunkCount: number}>}
@@ -456,7 +456,8 @@ async function loadAndIndexDocument(docPath, options = {}) {
 if (require.main === module) {
     (async () => {
         try {
-            const targetDoc = process.argv[2] || path.join(__dirname, 'files', 'Designing_Data-Intensive_Applications_TH.pdf');
+            const targetDoc =
+                process.argv[2] || path.join(__dirname, 'files', 'Designing_Data-Intensive_Applications_TH.pdf');
             const targetQuery = process.argv[3] || 'Compare B-Trees and LSM Trees according to the book.';
 
             logger.info('=== Document RAG Execution ===', {
@@ -480,7 +481,9 @@ if (require.main === module) {
             const result = await documentRag(targetDoc, targetQuery, { verbose: true });
             process.stdout.write('\n--- Answer ---\n');
             process.stdout.write(`${result.answer}\n`);
-            process.stdout.write(`\nCompleted in ${result.executionTimeMs}ms (retrieved ${result.context.length} context chunks).\n`);
+            process.stdout.write(
+                `\nCompleted in ${result.executionTimeMs}ms (retrieved ${result.context.length} context chunks).\n`
+            );
         } catch (err) {
             logger.error('Execution failed', {
                 errorCode: err.code || 'UNKNOWN_ERROR',

@@ -348,10 +348,7 @@ describe('rag.js - End-to-End Pipeline & documentRag()', () => {
     it('documentRag() should validate docPath input', async () => {
         await assert.rejects(() => documentRag(''), ValidationError);
         await assert.rejects(() => documentRag(null), ValidationError);
-        await assert.rejects(
-            () => documentRag('nonexistent_e2e_doc.txt'),
-            DocumentNotFoundError
-        );
+        await assert.rejects(() => documentRag('nonexistent_e2e_doc.txt'), DocumentNotFoundError);
     });
 
     it('documentRag() should run end-to-end with mock LLM and mock embeddings', async () => {
