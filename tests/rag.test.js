@@ -271,6 +271,44 @@ describe('rag.js - Vector Store Caching and Storage', () => {
         assert.equal(searchResults[0].pageContent, 'Memory store document chunk');
     });
 
+    it('getOrCreateVectorStore() should persist an HNSWLib index and reload it from cache', async () => {
+        const indexPath = path.join(cacheTestDir, 'persisted');
+        const docs = [new Document({ pageContent: 'Persisted chunk', metadata: { page: 1 } })];
+
+        await getOrCreateVectorStore(docs, new MockEmbeddings(), { indexPath });
+        assert.ok(isVectorStoreCached(indexPath), 'index files should be written to disk');
+
+        const reloaded = await getOrCreateVectorStore([], new MockEmbeddings(), { indexPath });
+        const [hit] = await reloaded.similaritySearch('Persisted', 1);
+        assert.equal(hit.pageContent, 'Persisted chunk');
+    });
+
+    it('getOrCreateVectorStore() should fall back to an in-memory store when HNSWLib fails', async () => {
+        const indexPath = path.join(cacheTestDir, 'fallback');
+        const docs = [new Document({ pageContent: 'Fallback chunk', metadata: {} })];
+
+        let calls = 0;
+        const flakyEmbeddings = {
+            async embedDocuments(texts) {
+                calls += 1;
+                if (calls === 1) throw new Error('simulated native index failure');
+                return texts.map(() => [0.1, 0.2, 0.3, 0.4]);
+            },
+            async embedQuery() {
+                return [0.1, 0.2, 0.3, 0.4];
+            }
+        };
+
+        const store = await getOrCreateVectorStore(docs, flakyEmbeddings, { indexPath });
+        const [hit] = await store.similaritySearch('Fallback', 1);
+        assert.equal(hit.pageContent, 'Fallback chunk');
+        assert.ok(fs.existsSync(path.join(indexPath, 'args.json')));
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(indexPath, 'docstore.json'), 'utf-8')), [
+            ['Fallback chunk', {}]
+        ]);
+        assert.equal(isVectorStoreCached(indexPath), false, 'fallback metadata must not count as a cache hit');
+    });
+
     it('getOrCreateVectorStore() should require indexPath for persistent mode', async () => {
         const docs = [new Document({ pageContent: 'chunk', metadata: {} })];
         await assert.rejects(
