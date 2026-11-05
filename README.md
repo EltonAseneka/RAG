@@ -109,18 +109,20 @@ simplerag/
 
 ### 1. Prerequisites
 
-- **Node.js**: v18.0.0 or later (v20+ recommended)
-- **npm**: v9 or later
+- **Node.js**: v20 or later (the repository pins v20 in `.nvmrc`; run `nvm use` if you use nvm)
+- **npm**: v10 or later
 
 ### 2. Fresh Clone Installation
 
-To ensure reproducible installs matching the lockfile:
-
 ```bash
-npm ci --legacy-peer-deps
-# Or if installing from scratch:
-npm install --legacy-peer-deps
+git clone https://github.com/EltonAseneka/simplerag.git
+cd simplerag
+npm ci          # reproducible install from package-lock.json
+npm test        # offline test suite, no API keys required
 ```
+
+The committed `.npmrc` sets `legacy-peer-deps=true`, because `@langchain/community` declares optional
+peer dependencies that pin `zod@3` while this project uses `zod@4`. No extra flags are needed.
 
 ### 3. Environment Configuration
 
@@ -276,7 +278,7 @@ npm run lint:fix
 
 On every push and pull request, `.github/workflows/ci.yml` executes:
 
-1. Fresh dependency installation (`npm ci --legacy-peer-deps`)
+1. Fresh dependency installation (`npm ci`)
 2. High-severity dependency audit (`npm audit --audit-level=high`)
 3. Lint check (`npm run lint`)
 4. Formatting check (`npm run format:check`)

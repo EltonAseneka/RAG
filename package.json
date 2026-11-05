@@ -23,6 +23,9 @@
     ],
     "author": "",
     "license": "ISC",
+    "engines": {
+        "node": ">=20"
+    },
     "dependencies": {
         "@langchain/classic": "^1.0.32",
         "@langchain/community": "^1.1.27",
