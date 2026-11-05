@@ -148,11 +148,18 @@ docker build -t simplerag .
 docker run --rm simplerag
 ```
 
-The container performs an offline import smoke test. Provide API keys and a document path
-when running a real query, for example:
+The image is a multi-stage build: native modules (`hnswlib-node`) compile in a builder stage, and
+the runtime stage runs as the unprivileged `node` user without dev dependencies. The default command
+is an offline smoke test that loads the pipeline and native bindings without calling any provider.
+
+To run a real query, pass your API keys and mount the documents. Mounting a volume at `/app/vector`
+keeps generated indexes between runs:
 
 ```bash
-docker run --rm --env-file .env -v "$PWD/files:/app/files:ro" simplerag node rag.js /app/files/document.pdf "Your question"
+docker run --rm --env-file .env \
+  -v "$PWD/files:/app/files:ro" \
+  -v simplerag-vectors:/app/vector \
+  simplerag node rag.js /app/files/document.pdf "Your question"
 ```
 
 ---
