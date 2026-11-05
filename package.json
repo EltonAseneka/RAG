@@ -6,7 +6,7 @@
     "scripts": {
         "test": "node --require ./tests/setup.js --test",
         "test:coverage": "c8 --reporter=text --reporter=lcov node --require ./tests/setup.js --test",
-        "check-coverage": "c8 --check-coverage --lines 70 --functions 70 --branches 65 node --require ./tests/setup.js --test",
+        "check-coverage": "c8 --check-coverage --lines 90 --functions 90 --branches 80 node --require ./tests/setup.js --test",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format:check": "prettier --check .",

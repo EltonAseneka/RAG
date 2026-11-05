@@ -35,5 +35,5 @@ jobs:
             - name: Run Test Suite
               run: npm test
 
-            - name: Check Coverage Thresholds (>=70%)
+            - name: Check coverage thresholds (lines/functions >=90%, branches >=80%)
               run: npm run check-coverage

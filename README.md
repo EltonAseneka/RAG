@@ -256,7 +256,7 @@ npm run test:coverage
 
 ### 3. Enforce Coverage Thresholds
 
-Enforces **>=70% lines and functions, >=65% branches** (fails build if coverage drops):
+Enforces **>=90% lines and functions, >=80% branches** (fails build if coverage drops):
 
 ```bash
 npm run check-coverage
