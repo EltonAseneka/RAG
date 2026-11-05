@@ -37,7 +37,7 @@ const {
 } = require('./lib/errors');
 
 const { logger } = require('./lib/logger');
-const { parseDocumentRagInput } = require('./lib/schemas');
+const { DEFAULT_QUERY, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP, parseDocumentRagInput } = require('./lib/schemas');
 
 /**
  * Default configuration values for the RAG pipeline.
@@ -46,8 +46,8 @@ const DEFAULT_CONFIG = Object.freeze({
     modelName: 'gemini-1.5-flash',
     temperature: 0.3,
     maxTokens: 1000,
-    chunkSize: 1000,
-    chunkOverlap: 200,
+    chunkSize: DEFAULT_CHUNK_SIZE,
+    chunkOverlap: DEFAULT_CHUNK_OVERLAP,
     k: 3,
     defaultVectorBaseDir: path.join(__dirname, 'vector', 'vector-db'),
     defaultPrompt: `You are an expert technical assistant. Use the following retrieved context to answer the question.
@@ -364,7 +364,7 @@ async function createRagChain({
  * const result = await documentRag('files/manual.pdf', 'How do I reset password?');
  * console.log(result.answer);
  */
-async function documentRag(docPath, query = 'Compare B-Trees and LSM Trees according to the book.', options = {}) {
+async function documentRag(docPath, query = DEFAULT_QUERY, options = {}) {
     ({ docPath, query, options } = parseDocumentRagInput(docPath, query, options));
 
     const startTime = Date.now();
@@ -461,7 +461,7 @@ if (require.main === module) {
         try {
             const targetDoc =
                 process.argv[2] || path.join(__dirname, 'files', 'Designing_Data-Intensive_Applications_TH.pdf');
-            const targetQuery = process.argv[3] || 'Compare B-Trees and LSM Trees according to the book.';
+            const targetQuery = process.argv[3] || DEFAULT_QUERY;
 
             logger.info('=== Document RAG Execution ===', {
                 targetDoc,
