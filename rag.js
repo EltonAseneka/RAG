@@ -500,7 +500,7 @@ if (require.main === module) {
         } catch (err) {
             logger.error('Execution failed', {
                 errorCode: err.code || 'UNKNOWN_ERROR',
-                message: err.message
+                error: err.message
             });
             process.exit(1);
         }

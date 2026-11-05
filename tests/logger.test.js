@@ -135,6 +135,19 @@ describe('lib/logger.js', () => {
         assert.ok(!Number.isNaN(Date.parse(record.timestamp)));
     });
 
+    it('never lets metadata overwrite the reserved timestamp, level or message fields', () => {
+        process.env.LOG_LEVEL = 'info';
+        process.env.LOG_FORMAT = 'json';
+        const out = capture(() =>
+            logger.info('real message', { message: 'meta message', level: 'DEBUG', timestamp: 'bogus', extra: 1 })
+        );
+        const record = JSON.parse(out.stdout[0]);
+        assert.equal(record.message, 'real message');
+        assert.equal(record.level, 'INFO');
+        assert.notEqual(record.timestamp, 'bogus');
+        assert.equal(record.extra, 1);
+    });
+
     it('routes error records to stderr in both formats', () => {
         process.env.LOG_LEVEL = 'error';
         for (const format of ['text', 'json']) {
