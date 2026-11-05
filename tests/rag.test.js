@@ -144,7 +144,7 @@ describe('rag.js - Document Loader Resolution', () => {
 
 describe('rag.js - Text Splitting and Chunking', () => {
     it('should split loaded documents into chunks respecting size and overlap', async () => {
-        const longText = 'A'.repeat(1200) + ' ' + 'B'.repeat(1200);
+        const longText = `${'A'.repeat(1200)} ${'B'.repeat(1200)}`;
         const mockLoader = {
             load: async () => [new Document({ pageContent: longText, metadata: { source: 'memory' } })]
         };
