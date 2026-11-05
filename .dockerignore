@@ -1,0 +1,8 @@
+node_modules
+coverage
+vector
+vector_index
+files
+.git
+.env
+*.log
