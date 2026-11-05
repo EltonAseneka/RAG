@@ -37,7 +37,13 @@ const {
 } = require('./lib/errors');
 
 const { logger } = require('./lib/logger');
-const { DEFAULT_QUERY, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP, parseDocumentRagInput } = require('./lib/schemas');
+const {
+    DEFAULT_QUERY,
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_CHUNK_OVERLAP,
+    parseDocumentRagInput,
+    parseIndexDocumentInput
+} = require('./lib/schemas');
 
 /**
  * Default configuration values for the RAG pipeline.
@@ -429,8 +435,12 @@ async function documentRag(docPath, query = DEFAULT_QUERY, options = {}) {
  * @param {string} docPath - Path to target document.
  * @param {Object} [options={}] - Ingestion options.
  * @returns {Promise<{indexPath: string, chunkCount: number}>}
+ * @throws {ValidationError} If docPath or options are invalid.
+ * @throws {DocumentNotFoundError} If the document cannot be found.
  */
 async function loadAndIndexDocument(docPath, options = {}) {
+    ({ docPath, options } = parseIndexDocumentInput(docPath, options));
+
     const resolvedDocPath = path.resolve(docPath);
     const baseDir = options.vectorBaseDir || DEFAULT_CONFIG.defaultVectorBaseDir;
     const baseName = getSafeBasename(resolvedDocPath);

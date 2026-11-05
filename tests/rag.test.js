@@ -301,6 +301,19 @@ describe('rag.js - createRagChain() and loadAndIndexDocument()', () => {
         assert.equal(res.answer, 'Direct chain answer');
     });
 
+    it('loadAndIndexDocument() should reject invalid input with ValidationError', async () => {
+        await assert.rejects(() => loadAndIndexDocument(undefined), ValidationError);
+        await assert.rejects(() => loadAndIndexDocument('   '), ValidationError);
+        await assert.rejects(() => loadAndIndexDocument('doc.txt', { chunkSize: 0 }), ValidationError);
+    });
+
+    it('loadAndIndexDocument() should report a missing file as DocumentNotFoundError', async () => {
+        await assert.rejects(
+            () => loadAndIndexDocument('definitely_missing_doc.txt', { embeddings: new MockEmbeddings() }),
+            DocumentNotFoundError
+        );
+    });
+
     it('loadAndIndexDocument() should index file chunks to disk destination', async () => {
         const tempIndexDir = path.join(__dirname, 'temp_index_unit_test');
         const tempDoc = path.join(tempIndexDir, 'sample.txt');
