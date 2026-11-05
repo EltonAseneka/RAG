@@ -1,43 +1,34 @@
+const js = require('@eslint/js');
+const globals = require('globals');
+
 module.exports = [
     {
         ignores: ['node_modules/**', 'vector/**', 'vector_index/**', 'coverage/**', 'files/**', 'temp_*/**']
     },
+    js.configs.recommended,
     {
         files: ['**/*.js'],
         languageOptions: {
             ecmaVersion: 'latest',
             sourceType: 'commonjs',
             globals: {
-                process: 'readonly',
-                __dirname: 'readonly',
-                __filename: 'readonly',
-                module: 'readonly',
-                require: 'readonly',
-                exports: 'writable',
-                console: 'readonly',
-                Buffer: 'readonly',
-                setTimeout: 'readonly',
-                clearTimeout: 'readonly',
-                setInterval: 'readonly',
-                clearInterval: 'readonly',
-                Date: 'readonly',
-                Error: 'readonly',
-                TypeError: 'readonly',
-                Object: 'readonly',
-                Array: 'readonly',
-                String: 'readonly',
-                Number: 'readonly',
-                Boolean: 'readonly',
-                Promise: 'readonly'
+                ...globals.node
             }
         },
+        linterOptions: {
+            reportUnusedDisableDirectives: 'error'
+        },
         rules: {
-            'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
-            'no-undef': 'error',
-            'no-constant-condition': 'warn',
-            eqeqeq: ['error', 'always'],
+            'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
             'no-var': 'error',
-            'prefer-const': 'error'
+            'prefer-const': 'error',
+            eqeqeq: ['error', 'always'],
+            curly: ['error', 'multi-line'],
+            'no-throw-literal': 'error',
+            'no-shadow': 'error',
+            'object-shorthand': ['error', 'always'],
+            'prefer-template': 'error',
+            'no-console': 'error'
         }
     }
 ];

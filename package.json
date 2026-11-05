@@ -6,7 +6,7 @@
     "scripts": {
         "test": "node --require ./tests/setup.js --test",
         "test:coverage": "c8 --reporter=text --reporter=lcov node --require ./tests/setup.js --test",
-        "check-coverage": "c8 --check-coverage --lines 70 --functions 70 --branches 65 node --require ./tests/setup.js --test",
+        "check-coverage": "c8 --check-coverage --lines 90 --functions 90 --branches 80 --reporter=text --reporter=lcov node --require ./tests/setup.js --test",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "format:check": "prettier --check .",
@@ -23,6 +23,9 @@
     ],
     "author": "",
     "license": "ISC",
+    "engines": {
+        "node": ">=20"
+    },
     "dependencies": {
         "@langchain/classic": "^1.0.32",
         "@langchain/community": "^1.1.27",
@@ -35,12 +38,13 @@
         "langchain": "^1.3.5",
         "mammoth": "^1.12.0",
         "pdf-parse": "^1.1.1",
-        "readline": "^1.3.0",
         "zod": "^4.6.7"
     },
     "devDependencies": {
+        "@eslint/js": "^10.0.1",
         "c8": "^12.0.0",
         "eslint": "^10.13.0",
+        "globals": "^17.14.0",
         "prettier": "^3.9.10"
     }
 }

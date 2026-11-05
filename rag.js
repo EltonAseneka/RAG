@@ -37,7 +37,13 @@ const {
 } = require('./lib/errors');
 
 const { logger } = require('./lib/logger');
-const { parseDocumentRagInput } = require('./lib/schemas');
+const {
+    DEFAULT_QUERY,
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_CHUNK_OVERLAP,
+    parseDocumentRagInput,
+    parseIndexDocumentInput
+} = require('./lib/schemas');
 
 /**
  * Default configuration values for the RAG pipeline.
@@ -46,8 +52,8 @@ const DEFAULT_CONFIG = Object.freeze({
     modelName: 'gemini-1.5-flash',
     temperature: 0.3,
     maxTokens: 1000,
-    chunkSize: 1000,
-    chunkOverlap: 200,
+    chunkSize: DEFAULT_CHUNK_SIZE,
+    chunkOverlap: DEFAULT_CHUNK_OVERLAP,
     k: 3,
     defaultVectorBaseDir: path.join(__dirname, 'vector', 'vector-db'),
     defaultPrompt: `You are an expert technical assistant. Use the following retrieved context to answer the question.
@@ -242,18 +248,21 @@ function isHNSWLibAvailable() {
 }
 
 /**
- * Checks whether a valid HNSWLib vector store index exists on disk.
+ * Checks whether a loadable HNSWLib vector store index exists on disk.
+ *
+ * The in-memory fallback in {@link getOrCreateVectorStore} writes only the JSON
+ * metadata files, so the binary `hnswlib.index` must also be present (and the
+ * native bindings available) for the directory to count as a cache hit.
  *
  * @param {string} indexPath - Directory path where vector index is stored.
- * @returns {boolean} True if the index files exist, false otherwise.
+ * @returns {boolean} True if the index can be loaded with HNSWLib, false otherwise.
  */
 function isVectorStoreCached(indexPath) {
     if (!indexPath || !fs.existsSync(indexPath)) {
         return false;
     }
-    const docstorePath = path.join(indexPath, 'docstore.json');
-    const argsPath = path.join(indexPath, 'args.json');
-    return fs.existsSync(docstorePath) && fs.existsSync(argsPath);
+    const requiredFiles = ['docstore.json', 'args.json', 'hnswlib.index'];
+    return requiredFiles.every((file) => fs.existsSync(path.join(indexPath, file))) && isHNSWLibAvailable();
 }
 
 /**
@@ -361,7 +370,7 @@ async function createRagChain({
  * const result = await documentRag('files/manual.pdf', 'How do I reset password?');
  * console.log(result.answer);
  */
-async function documentRag(docPath, query = 'Compare B-Trees and LSM Trees according to the book.', options = {}) {
+async function documentRag(docPath, query = DEFAULT_QUERY, options = {}) {
     ({ docPath, query, options } = parseDocumentRagInput(docPath, query, options));
 
     const startTime = Date.now();
@@ -426,8 +435,12 @@ async function documentRag(docPath, query = 'Compare B-Trees and LSM Trees accor
  * @param {string} docPath - Path to target document.
  * @param {Object} [options={}] - Ingestion options.
  * @returns {Promise<{indexPath: string, chunkCount: number}>}
+ * @throws {ValidationError} If docPath or options are invalid.
+ * @throws {DocumentNotFoundError} If the document cannot be found.
  */
 async function loadAndIndexDocument(docPath, options = {}) {
+    ({ docPath, options } = parseIndexDocumentInput(docPath, options));
+
     const resolvedDocPath = path.resolve(docPath);
     const baseDir = options.vectorBaseDir || DEFAULT_CONFIG.defaultVectorBaseDir;
     const baseName = getSafeBasename(resolvedDocPath);
@@ -458,7 +471,7 @@ if (require.main === module) {
         try {
             const targetDoc =
                 process.argv[2] || path.join(__dirname, 'files', 'Designing_Data-Intensive_Applications_TH.pdf');
-            const targetQuery = process.argv[3] || 'Compare B-Trees and LSM Trees according to the book.';
+            const targetQuery = process.argv[3] || DEFAULT_QUERY;
 
             logger.info('=== Document RAG Execution ===', {
                 targetDoc,
@@ -487,7 +500,7 @@ if (require.main === module) {
         } catch (err) {
             logger.error('Execution failed', {
                 errorCode: err.code || 'UNKNOWN_ERROR',
-                message: err.message
+                error: err.message
             });
             process.exit(1);
         }

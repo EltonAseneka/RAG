@@ -144,7 +144,7 @@ describe('rag.js - Document Loader Resolution', () => {
 
 describe('rag.js - Text Splitting and Chunking', () => {
     it('should split loaded documents into chunks respecting size and overlap', async () => {
-        const longText = 'A'.repeat(1200) + ' ' + 'B'.repeat(1200);
+        const longText = `${'A'.repeat(1200)} ${'B'.repeat(1200)}`;
         const mockLoader = {
             load: async () => [new Document({ pageContent: longText, metadata: { source: 'memory' } })]
         };
@@ -256,6 +256,9 @@ describe('rag.js - Vector Store Caching and Storage', () => {
         assert.equal(isVectorStoreCached(cacheTestDir), false);
 
         fs.writeFileSync(path.join(cacheTestDir, 'args.json'), '{}');
+        assert.equal(isVectorStoreCached(cacheTestDir), false, 'metadata without a binary index is not a cache hit');
+
+        fs.writeFileSync(path.join(cacheTestDir, 'hnswlib.index'), '');
         assert.equal(isVectorStoreCached(cacheTestDir), true);
     });
 
@@ -266,6 +269,44 @@ describe('rag.js - Vector Store Caching and Storage', () => {
         const searchResults = await store.similaritySearch('Memory', 1);
         assert.equal(searchResults.length, 1);
         assert.equal(searchResults[0].pageContent, 'Memory store document chunk');
+    });
+
+    it('getOrCreateVectorStore() should persist an HNSWLib index and reload it from cache', async () => {
+        const indexPath = path.join(cacheTestDir, 'persisted');
+        const docs = [new Document({ pageContent: 'Persisted chunk', metadata: { page: 1 } })];
+
+        await getOrCreateVectorStore(docs, new MockEmbeddings(), { indexPath });
+        assert.ok(isVectorStoreCached(indexPath), 'index files should be written to disk');
+
+        const reloaded = await getOrCreateVectorStore([], new MockEmbeddings(), { indexPath });
+        const [hit] = await reloaded.similaritySearch('Persisted', 1);
+        assert.equal(hit.pageContent, 'Persisted chunk');
+    });
+
+    it('getOrCreateVectorStore() should fall back to an in-memory store when HNSWLib fails', async () => {
+        const indexPath = path.join(cacheTestDir, 'fallback');
+        const docs = [new Document({ pageContent: 'Fallback chunk', metadata: {} })];
+
+        let calls = 0;
+        const flakyEmbeddings = {
+            async embedDocuments(texts) {
+                calls += 1;
+                if (calls === 1) throw new Error('simulated native index failure');
+                return texts.map(() => [0.1, 0.2, 0.3, 0.4]);
+            },
+            async embedQuery() {
+                return [0.1, 0.2, 0.3, 0.4];
+            }
+        };
+
+        const store = await getOrCreateVectorStore(docs, flakyEmbeddings, { indexPath });
+        const [hit] = await store.similaritySearch('Fallback', 1);
+        assert.equal(hit.pageContent, 'Fallback chunk');
+        assert.ok(fs.existsSync(path.join(indexPath, 'args.json')));
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(indexPath, 'docstore.json'), 'utf-8')), [
+            ['Fallback chunk', {}]
+        ]);
+        assert.equal(isVectorStoreCached(indexPath), false, 'fallback metadata must not count as a cache hit');
     });
 
     it('getOrCreateVectorStore() should require indexPath for persistent mode', async () => {
@@ -296,6 +337,19 @@ describe('rag.js - createRagChain() and loadAndIndexDocument()', () => {
         assert.ok(chain);
         const res = await chain.invoke({ input: 'Query test' });
         assert.equal(res.answer, 'Direct chain answer');
+    });
+
+    it('loadAndIndexDocument() should reject invalid input with ValidationError', async () => {
+        await assert.rejects(() => loadAndIndexDocument(undefined), ValidationError);
+        await assert.rejects(() => loadAndIndexDocument('   '), ValidationError);
+        await assert.rejects(() => loadAndIndexDocument('doc.txt', { chunkSize: 0 }), ValidationError);
+    });
+
+    it('loadAndIndexDocument() should report a missing file as DocumentNotFoundError', async () => {
+        await assert.rejects(
+            () => loadAndIndexDocument('definitely_missing_doc.txt', { embeddings: new MockEmbeddings() }),
+            DocumentNotFoundError
+        );
     });
 
     it('loadAndIndexDocument() should index file chunks to disk destination', async () => {
@@ -349,6 +403,23 @@ describe('rag.js - End-to-End Pipeline & documentRag()', () => {
         await assert.rejects(() => documentRag(''), ValidationError);
         await assert.rejects(() => documentRag(null), ValidationError);
         await assert.rejects(() => documentRag('nonexistent_e2e_doc.txt'), DocumentNotFoundError);
+    });
+
+    it('documentRag() should rebuild when only fallback metadata exists on disk', async () => {
+        const vectorBaseDir = path.join(e2eDir, 'fallback_vectors');
+        const indexPath = path.join(vectorBaseDir, 'sample_tech_guide');
+        fs.mkdirSync(indexPath, { recursive: true });
+        fs.writeFileSync(path.join(indexPath, 'args.json'), JSON.stringify({ space: 'cosine' }));
+        fs.writeFileSync(path.join(indexPath, 'docstore.json'), '[]');
+
+        const result = await documentRag(docFile, 'Compare B-Trees and LSM Trees.', {
+            llm: createMockChatModel('rebuilt answer'),
+            embeddings: new MockEmbeddings(),
+            vectorBaseDir
+        });
+
+        assert.equal(result.answer, 'rebuilt answer');
+        assert.ok(result.context.length > 0);
     });
 
     it('documentRag() should run end-to-end with mock LLM and mock embeddings', async () => {

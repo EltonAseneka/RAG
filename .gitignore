@@ -4,4 +4,7 @@ coverage
 .nyc_output
 temp_*
 ignore.txt
-README copy.md
+
+# Generated vector indexes (rebuilt on first query)
+vector/
+vector_index/

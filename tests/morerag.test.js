@@ -9,6 +9,7 @@ const fs = require('fs');
 
 const {
     SUPPORTED_EXTENSIONS,
+    DEFAULT_VECTOR_BASE_DIR,
     getFileExtension,
     isSupportedFileType,
     getSafeBasename,
@@ -137,6 +138,12 @@ describe('morerag.js - File & Path Utilities', () => {
             assert.equal(dest, path.join('./vector/db', 'book'));
         });
 
+        it('should default to the same base directory rag.js indexes into', () => {
+            const { DEFAULT_CONFIG } = require('../rag');
+            assert.equal(DEFAULT_VECTOR_BASE_DIR, DEFAULT_CONFIG.defaultVectorBaseDir);
+            assert.equal(getVectorStorePath('files/book.pdf'), path.join(DEFAULT_CONFIG.defaultVectorBaseDir, 'book'));
+        });
+
         it('should throw an error for invalid document paths', () => {
             assert.throws(() => getVectorStorePath(''), Error);
         });
@@ -164,6 +171,17 @@ describe('morerag.js - File & Path Utilities', () => {
             assert.equal(files.length, 3);
             const baseNames = files.map((f) => path.basename(f)).sort();
             assert.deepEqual(baseNames, ['doc1.pdf', 'doc2.docx', 'notes.txt']);
+        });
+
+        it('should descend into subdirectories only when recursive is set', () => {
+            const nested = path.join(testScanDir, 'nested');
+            ensureDirectoryExists(nested);
+            fs.writeFileSync(path.join(nested, 'deep.md'), '# deep');
+
+            assert.equal(listSupportedDocuments(testScanDir).length, 3);
+            const all = listSupportedDocuments(testScanDir, { recursive: true });
+            assert.equal(all.length, 4);
+            assert.ok(all.includes(path.join(nested, 'deep.md')));
         });
 
         it('should return empty array for non-existent directory', () => {
@@ -248,6 +266,28 @@ describe('morerag.js - Multi-Document RAG Operations', () => {
             assert.equal(results[1].indexed, false);
             assert.equal(results[1].error, 'Corrupted PDF');
             assert.equal(results[2].indexed, true);
+        });
+
+        it('should write the index to the reported vectorPath when using the default indexer', async () => {
+            const workDir = path.join(__dirname, 'temp_batch_index');
+            const baseDir = path.join(workDir, 'vectors');
+            const doc = path.join(workDir, 'batch_sample.txt');
+            ensureDirectoryExists(workDir);
+            fs.writeFileSync(doc, 'Batch indexing content for the default indexer path.');
+
+            const embeddings = {
+                embedDocuments: async (docs) => docs.map(() => [0.1, 0.2, 0.3]),
+                embedQuery: async () => [0.1, 0.2, 0.3]
+            };
+
+            try {
+                const [result] = await batchIndexDocuments([doc], { baseDir, embeddings });
+                assert.equal(result.indexed, true, result.error);
+                assert.equal(result.vectorPath, path.join(baseDir, 'batch_sample'));
+                assert.ok(fs.existsSync(path.join(result.vectorPath, 'docstore.json')));
+            } finally {
+                fs.rmSync(workDir, { recursive: true, force: true });
+            }
         });
     });
 });
