@@ -2,10 +2,9 @@
 
 A modular, robust, and well-tested Retrieval-Augmented Generation (RAG) system built with **LangChain**, **Google Gemini**, **OpenAI Embeddings**, and **HNSWLib** on Node.js.
 
-[![CI](https://github.com/owner/simplerag/actions/workflows/ci.yml/badge.svg)](https://github.com/owner/simplerag/actions/workflows/ci.yml)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
-[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
-[![Coverage](https://img.shields.io/badge/coverage-89.8%25-brightgreen.svg)](https://github.com/owner/simplerag)
+[![CI](https://github.com/EltonAseneka/simplerag/actions/workflows/ci.yml/badge.svg)](https://github.com/EltonAseneka/simplerag/actions/workflows/ci.yml)
+[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg)](https://nodejs.org/)
+[![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
 
 ---
 
@@ -71,8 +70,9 @@ A modular, robust, and well-tested Retrieval-Augmented Generation (RAG) system b
 - **Structured Logging (`lib/logger.js`)**: Structured logger supporting `DEBUG`, `INFO`, `WARN`, `ERROR` levels and JSON/human formats.
 - **Zero Side-Effects on Import**: Safe to require in other projects, scripts, or test runners without triggering unprompted LLM calls or disk writes.
 - **100% Offline Test Isolation (`tests/setup.js`)**: Tests run completely offline with mocked embeddings and LLMs, zero API key requirements, and zero token costs.
-- **High Test Coverage (89.8% Lines)**: Enforced via `c8` threshold checks gating CI.
-- **CI/CD Ready**: Pre-configured GitHub Actions workflow (`.github/workflows/ci.yml`) and Dependabot updates (`.github/dependabot.yml`).
+- **Validated Public API (`lib/schemas.js`)**: Every entry point parses its arguments with `zod` and raises `ValidationError` for bad input, such as an empty path, `k: 0`, or `chunkOverlap >= chunkSize`.
+- **Enforced Test Coverage**: `c8` gates CI at >=90% lines/functions and >=80% branches.
+- **CI/CD Ready**: GitHub Actions runs audit, lint, and format checks, a Node 20/22/24 test matrix, a coverage gate, and a Docker build. Dependabot handles weekly updates.
 
 ---
 
@@ -82,21 +82,30 @@ A modular, robust, and well-tested Retrieval-Augmented Generation (RAG) system b
 simplerag/
 ├── .github/
 │   ├── workflows/
-│   │   └── ci.yml               # Automated CI pipeline (Node 20, lint, tests, coverage)
+│   │   └── ci.yml               # CI: audit/lint/format, Node 20/22/24 tests, coverage, Docker
 │   └── dependabot.yml           # Automated weekly dependency updates
 ├── files/                       # Sample documents (.pdf, .docx, etc.)
 ├── lib/
 │   ├── errors.js                # Custom typed error hierarchy
-│   └── logger.js                # Structured logger (JSON & text formats)
+│   ├── logger.js                # Structured logger (JSON & text formats)
+│   └── schemas.js               # zod schemas for public API input validation
 ├── vector/                      # Generated HNSWLib indexes (git-ignored, built on first query)
 │   └── vector-db/
 ├── tests/                       # Comprehensive test suites
 │   ├── setup.js                 # Offline deterministic test environment setup
-│   ├── errors.test.js           # Tests for error hierarchy and logger
+│   ├── cli.test.js              # Subprocess smoke tests for the rag.js / morerag.js CLIs
+│   ├── errors.test.js           # Tests for the error hierarchy
+│   ├── logger.test.js           # Tests for log levels, formats and stream routing
 │   ├── morerag.test.js          # Unit tests for path & multi-doc utils
-│   └── rag.test.js              # Unit and integration tests for RAG pipeline
+│   ├── rag.test.js              # Unit and integration tests for RAG pipeline
+│   └── schemas.test.js          # Input validation tests for public entry points
 ├── .env.example                 # Environment variables template
-├── eslint.config.js             # ESLint recommended configuration
+├── .npmrc                       # npm install settings (peer dependency resolution)
+├── .nvmrc                       # Pinned Node.js version for development and CI
+├── CHANGELOG.md                 # Release history
+├── CONTRIBUTING.md              # Development workflow and commit conventions
+├── Dockerfile                   # Multi-stage container image
+├── eslint.config.js             # ESLint configuration
 ├── morerag.js                   # Document path utilities & multi-doc operations
 ├── package.json                 # Project dependencies, devDependencies, and npm scripts
 ├── rag.js                       # Core RAG pipeline & CLI runner
@@ -132,12 +141,14 @@ Copy `.env.example` to `.env` and provide your API keys:
 cp .env.example .env
 ```
 
-Inside `.env`:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-OPENAI_API_KEY=your_openai_api_key_here
-```
+| Variable                            | Required                   | Purpose                                         |
+| ----------------------------------- | -------------------------- | ----------------------------------------------- |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Yes (for the Gemini LLM)   | Chat model and Google embeddings                |
+| `OPENAI_API_KEY`                    | Only for OpenAI embeddings | When set, OpenAI embeddings are used by default |
+| `LOG_LEVEL`                         | No (default `info`)        | `silent`, `error`, `warn`, `info`, or `debug`   |
+| `LOG_FORMAT`                        | No (default `text`)        | `text` or `json` (one JSON record per line)     |
+| `NODE_ENV`                          | No                         | `test` silences logs by default                 |
+| `DEBUG_TESTS`                       | No                         | Print test-setup diagnostics                    |
 
 ### 4. Docker
 
@@ -211,6 +222,25 @@ async function main() {
 main();
 ```
 
+#### Options and Validation
+
+`documentRag(docPath, query, options)` and `loadAndIndexDocument(docPath, options)` validate their
+arguments before doing any work. Invalid input throws a `ValidationError` (`code: 'VALIDATION_ERROR'`)
+whose message names the offending field, for example `Invalid documentRag input at options.k: ...`.
+
+| Option                        | Type                   | Default            | Constraint                                     |
+| ----------------------------- | ---------------------- | ------------------ | ---------------------------------------------- |
+| `k`                           | integer                | `3`                | > 0                                            |
+| `chunkSize`                   | integer                | `1000`             | > 0                                            |
+| `chunkOverlap`                | integer                | `200`              | >= 0 and smaller than `chunkSize`              |
+| `temperature`                 | number                 | `0.3`              | 0 to 2                                         |
+| `maxTokens`                   | integer                | `1000`             | > 0                                            |
+| `provider`                    | `'openai' \| 'google'` | auto               | Embeddings provider                            |
+| `inMemory`                    | boolean                | `false`            | Skip on-disk index persistence                 |
+| `vectorBaseDir`               | string                 | `vector/vector-db` | Where indexes are written                      |
+| `promptTemplate`              | string                 | built-in           | Must contain `{context}` and `{input}`         |
+| `llm`, `embeddings`, `loader` | object                 | –                  | Injected instances (used by the offline tests) |
+
 #### Pre-Indexing Documents
 
 ```javascript
@@ -283,11 +313,23 @@ npm run lint:fix
 
 ### 5. Automated CI Pipeline
 
-On every push and pull request, `.github/workflows/ci.yml` executes:
+On every push and pull request to `main`, `.github/workflows/ci.yml` runs four parallel jobs, each
+starting from a clean `npm ci`:
 
-1. Fresh dependency installation (`npm ci`)
-2. High-severity dependency audit (`npm audit --audit-level=high`)
-3. Lint check (`npm run lint`)
-4. Formatting check (`npm run format:check`)
-5. Unit & integration test execution (`npm test`)
-6. Coverage threshold verification (`npm run check-coverage`)
+| Job        | What it checks                                                         |
+| ---------- | ---------------------------------------------------------------------- |
+| `quality`  | `npm audit --audit-level=high`, `npm run lint`, `npm run format:check` |
+| `test`     | `npm test` on Node.js 20, 22 and 24                                    |
+| `coverage` | `npm run check-coverage`; uploads `coverage/lcov.info` as an artifact  |
+| `docker`   | `docker build` followed by the image's offline smoke test              |
+
+---
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow, commit conventions and the
+checks to run before opening a pull request. Notable changes are recorded in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[ISC](LICENSE)
