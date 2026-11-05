@@ -242,18 +242,21 @@ function isHNSWLibAvailable() {
 }
 
 /**
- * Checks whether a valid HNSWLib vector store index exists on disk.
+ * Checks whether a loadable HNSWLib vector store index exists on disk.
+ *
+ * The in-memory fallback in {@link getOrCreateVectorStore} writes only the JSON
+ * metadata files, so the binary `hnswlib.index` must also be present (and the
+ * native bindings available) for the directory to count as a cache hit.
  *
  * @param {string} indexPath - Directory path where vector index is stored.
- * @returns {boolean} True if the index files exist, false otherwise.
+ * @returns {boolean} True if the index can be loaded with HNSWLib, false otherwise.
  */
 function isVectorStoreCached(indexPath) {
     if (!indexPath || !fs.existsSync(indexPath)) {
         return false;
     }
-    const docstorePath = path.join(indexPath, 'docstore.json');
-    const argsPath = path.join(indexPath, 'args.json');
-    return fs.existsSync(docstorePath) && fs.existsSync(argsPath);
+    const requiredFiles = ['docstore.json', 'args.json', 'hnswlib.index'];
+    return requiredFiles.every((file) => fs.existsSync(path.join(indexPath, file))) && isHNSWLibAvailable();
 }
 
 /**

@@ -256,6 +256,9 @@ describe('rag.js - Vector Store Caching and Storage', () => {
         assert.equal(isVectorStoreCached(cacheTestDir), false);
 
         fs.writeFileSync(path.join(cacheTestDir, 'args.json'), '{}');
+        assert.equal(isVectorStoreCached(cacheTestDir), false, 'metadata without a binary index is not a cache hit');
+
+        fs.writeFileSync(path.join(cacheTestDir, 'hnswlib.index'), '');
         assert.equal(isVectorStoreCached(cacheTestDir), true);
     });
 
@@ -349,6 +352,23 @@ describe('rag.js - End-to-End Pipeline & documentRag()', () => {
         await assert.rejects(() => documentRag(''), ValidationError);
         await assert.rejects(() => documentRag(null), ValidationError);
         await assert.rejects(() => documentRag('nonexistent_e2e_doc.txt'), DocumentNotFoundError);
+    });
+
+    it('documentRag() should rebuild when only fallback metadata exists on disk', async () => {
+        const vectorBaseDir = path.join(e2eDir, 'fallback_vectors');
+        const indexPath = path.join(vectorBaseDir, 'sample_tech_guide');
+        fs.mkdirSync(indexPath, { recursive: true });
+        fs.writeFileSync(path.join(indexPath, 'args.json'), JSON.stringify({ space: 'cosine' }));
+        fs.writeFileSync(path.join(indexPath, 'docstore.json'), '[]');
+
+        const result = await documentRag(docFile, 'Compare B-Trees and LSM Trees.', {
+            llm: createMockChatModel('rebuilt answer'),
+            embeddings: new MockEmbeddings(),
+            vectorBaseDir
+        });
+
+        assert.equal(result.answer, 'rebuilt answer');
+        assert.ok(result.context.length > 0);
     });
 
     it('documentRag() should run end-to-end with mock LLM and mock embeddings', async () => {
