@@ -88,7 +88,7 @@ simplerag/
 ├── lib/
 │   ├── errors.js                # Custom typed error hierarchy
 │   └── logger.js                # Structured logger (JSON & text formats)
-├── vector/                      # Persisted HNSWLib vector indices
+├── vector/                      # Generated HNSWLib indexes (git-ignored, built on first query)
 │   └── vector-db/
 ├── tests/                       # Comprehensive test suites
 │   ├── setup.js                 # Offline deterministic test environment setup
