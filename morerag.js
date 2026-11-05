@@ -20,6 +20,13 @@ const { parseQueryMultipleDocumentsInput } = require('./lib/schemas');
 const SUPPORTED_EXTENSIONS = Object.freeze(['pdf', 'docx', 'txt', 'md']);
 
 /**
+ * Default vector index directory. Matches DEFAULT_CONFIG.defaultVectorBaseDir in rag.js
+ * so path computations agree regardless of the current working directory.
+ * @type {string}
+ */
+const DEFAULT_VECTOR_BASE_DIR = path.join(__dirname, 'vector', 'vector-db');
+
+/**
  * Extracts the file extension in normalized, lowercase form without the leading dot.
  * Works consistently across both Windows and POSIX paths.
  *
@@ -107,14 +114,14 @@ function ensureDirectoryExists(dirPath) {
  * Computes the normalized storage path for a document's vector database index.
  *
  * @param {string} docPath - Path to the document.
- * @param {string} [baseDir='./vector/vector-db'] - Base directory for vector stores.
+ * @param {string} [baseDir=DEFAULT_VECTOR_BASE_DIR] - Base directory for vector stores.
  * @returns {string} Resolved directory path for the document's vector index.
  * @throws {ValidationError} If document path is invalid.
  *
  * @example
- * getVectorStorePath('files/book.pdf'); // './vector/vector-db/book'
+ * getVectorStorePath('files/book.pdf'); // '<package dir>/vector/vector-db/book'
  */
-function getVectorStorePath(docPath, baseDir = './vector/vector-db') {
+function getVectorStorePath(docPath, baseDir = DEFAULT_VECTOR_BASE_DIR) {
     const baseName = getSafeBasename(docPath);
     if (!baseName) {
         throw new ValidationError(`Cannot compute vector store path from invalid document path: "${docPath}"`, {
@@ -208,6 +215,7 @@ async function queryMultipleDocuments(params = {}) {
  * @param {string[]} docPaths - Array of document paths to index.
  * @param {Object} [options={}] - Options passed to indexer.
  * @param {Function} [options.indexerFunction] - Injected vector store creator.
+ * @param {string} [options.baseDir] - Base directory for vector indexes (alias of vectorBaseDir).
  * @returns {Promise<Array<{docPath: string, indexed: boolean, vectorPath: string, error?: string}>>}
  * @throws {ValidationError} If docPaths is not an array.
  */
@@ -216,19 +224,26 @@ async function batchIndexDocuments(docPaths, options = {}) {
         throw new ValidationError('docPaths must be an array.', { docPaths });
     }
 
-    const { indexerFunction } = options;
+    const { indexerFunction, baseDir, ...indexOptions } = options;
     const indexer =
         indexerFunction ||
         (async (p) => {
             const rag = require('./rag');
-            return rag.loadAndIndexDocument(p, options);
+            // Keep the reported vectorPath and the actual index location in sync.
+            return rag.loadAndIndexDocument(p, {
+                ...indexOptions,
+                vectorBaseDir: baseDir || indexOptions.vectorBaseDir
+            });
         });
 
     const results = [];
     for (const docPath of docPaths) {
-        const vectorPath = getVectorStorePath(docPath, options.baseDir);
+        let vectorPath = getVectorStorePath(docPath, baseDir || indexOptions.vectorBaseDir);
         try {
-            await indexer(docPath);
+            const indexResult = await indexer(docPath);
+            if (indexResult && typeof indexResult.indexPath === 'string') {
+                vectorPath = indexResult.indexPath;
+            }
             results.push({ docPath, indexed: true, vectorPath });
         } catch (err) {
             logger.warn('Failed indexing document in batch', {
@@ -257,7 +272,7 @@ if (require.main === module) {
 
     const sampleDocx = 'files/how_to_create_pdf_Gresham_Norman_CV_Clean.docx';
     const samplePdf = 'files/Gresham_Norman_CV_Clean.pdf';
-    const vectorDir = './vector/vector-db';
+    const vectorDir = DEFAULT_VECTOR_BASE_DIR;
 
     logger.info(`Inspecting sample DOCX: ${sampleDocx}`, {
         extension: getFileExtension(sampleDocx),
@@ -285,6 +300,7 @@ if (require.main === module) {
 
 module.exports = {
     SUPPORTED_EXTENSIONS,
+    DEFAULT_VECTOR_BASE_DIR,
     getFileExtension,
     isSupportedFileType,
     getSafeBasename,
