@@ -24,6 +24,10 @@ npm run check-coverage # tests + coverage gate (>=90% lines/functions, >=80% bra
 npm audit --audit-level=high
 ```
 
+`package.json` overrides the transitive `glob` and `minimatch` versions used by the lint and
+coverage tools to patched releases. Keep these overrides until their upstream dependency ranges
+include the fixes.
+
 If you touched the `Dockerfile` or dependencies, also run:
 
 ```bash
