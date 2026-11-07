@@ -28,7 +28,7 @@
         "node": ">=20"
     },
     "dependencies": {
-        "@langchain/classic": "^1.0.32",
+        "@langchain/classic": "^1.0.57",
         "@langchain/community": "^1.1.27",
         "@langchain/core": "^1.1.44",
         "@langchain/google-genai": "^2.1.30",
