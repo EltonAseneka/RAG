@@ -8,3 +8,7 @@ ignore.txt
 # Generated vector indexes (rebuilt on first query)
 vector/
 vector_index/
+
+# Firebase service-account credentials and locally uploaded documents
+serviceaccount/
+data/

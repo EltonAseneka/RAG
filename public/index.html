@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#f7f5ed" />
+        <meta name="description" content="A private, thoughtful space to explore your documents with AI." />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="stylesheet" href="/styles.css" />
+        <title>SimpleRAG — your ideas, in conversation</title>
+    </head>
+    <body>
+        <div class="page-grid" aria-hidden="true"></div>
+        <main id="app">
+            <section id="signed-out" class="auth-screen" hidden>
+                <a class="wordmark" href="/" aria-label="SimpleRAG home">
+                    <span class="brand-mark">✳</span><span>SimpleRAG</span>
+                </a>
+                <div class="auth-card">
+                    <span class="eyebrow">YOUR PRIVATE READING ROOM</span>
+                    <h1>Big ideas,<br />meet good questions.</h1>
+                    <p>Bring your documents. Get curious. Find the details worth remembering.</p>
+                    <div class="doodle-book" aria-hidden="true">
+                        <div class="book-page">
+                            <span>YOUR<br />NOTES</span><i>✳</i>
+                        </div>
+                        <div class="book-page book-page-back">
+                            <span>IDEAS<br />INSIDE</span>
+                        </div>
+                        <span class="spark spark-one">✳</span><span class="spark spark-two">✦</span>
+                    </div>
+                    <a class="button button-yellow sign-in-button" href="/auth/google">
+                        <span>Continue with Google</span><span class="button-arrow">↗</span>
+                    </a>
+                    <p class="privacy-note">Your documents are private to your account.</p>
+                </div>
+                <footer class="auth-footer">A little more curious, every day.</footer>
+            </section>
+
+            <section id="workspace" class="workspace" hidden>
+                <aside id="sidebar" class="sidebar">
+                    <a class="wordmark" href="/" aria-label="SimpleRAG home">
+                        <span class="brand-mark">✳</span><span>SimpleRAG</span>
+                    </a>
+                    <button id="new-chat" class="button button-yellow new-chat-button" type="button">
+                        <span>New conversation</span><span class="button-arrow">＋</span>
+                    </button>
+                    <div class="sidebar-heading">
+                        <span>Your library</span><span class="library-count" id="library-count">0</span>
+                    </div>
+                    <div id="document-list" class="document-list"></div>
+                    <div class="sidebar-bottom">
+                        <div class="user-card">
+                            <img id="user-avatar" class="avatar" alt="" hidden />
+                            <span id="avatar-fallback" class="avatar avatar-fallback">✳</span>
+                            <span id="user-name" class="user-name">Your account</span>
+                            <button
+                                id="sign-out"
+                                class="icon-button sign-out-button"
+                                type="button"
+                                aria-label="Sign out"
+                                title="Sign out"
+                            >
+                                ↗
+                            </button>
+                        </div>
+                        <span class="sidebar-caption">YOUR IDEAS, IN CONVERSATION</span>
+                    </div>
+                </aside>
+
+                <section class="main-panel">
+                    <header class="topbar">
+                        <button
+                            id="menu-toggle"
+                            class="icon-button menu-toggle"
+                            type="button"
+                            aria-label="Toggle library"
+                        >
+                            ☰
+                        </button>
+                        <div id="breadcrumb" class="breadcrumb">
+                            <span>Workspace</span><span class="breadcrumb-dot">·</span><span>Home</span>
+                        </div>
+                        <span class="topbar-note"><span class="status-dot"></span> A quiet place to think</span>
+                    </header>
+
+                    <div id="home-view" class="home-view">
+                        <section class="welcome">
+                            <span class="eyebrow">A FRESH PAGE</span>
+                            <h1>
+                                What are we<br class="mobile-break" />
+                                learning today<span class="heading-period">?</span>
+                            </h1>
+                            <p>Drop in a document. We’ll make room for a conversation.</p>
+                        </section>
+                        <section
+                            id="drop-zone"
+                            class="upload-card"
+                            tabindex="0"
+                            role="button"
+                            aria-label="Choose a document to upload"
+                        >
+                            <input id="file-input" type="file" accept=".pdf,.docx,.txt,.md,application/pdf" hidden />
+                            <div class="upload-art" aria-hidden="true">
+                                <span class="paper paper-back"></span>
+                                <span class="paper paper-front"
+                                    ><i>✳</i><b>PDF<br />DOCX<br />TXT</b></span
+                                >
+                                <span class="upload-spark upload-spark-a">✦</span>
+                                <span class="upload-spark upload-spark-b">✳</span>
+                            </div>
+                            <div class="upload-copy">
+                                <span class="eyebrow">START WITH A DOCUMENT</span>
+                                <h2>Bring something<br />interesting.</h2>
+                                <p>PDF, Word, text or Markdown · up to 25 MB</p>
+                                <button id="choose-file" class="button button-dark" type="button">
+                                    <span>Choose a file</span><span class="button-arrow">↗</span>
+                                </button>
+                                <span class="drop-hint">or drop it right here</span>
+                            </div>
+                            <span class="upload-sticker" aria-hidden="true">GOOD<br />READS<br /><b>↗</b></span>
+                        </section>
+                        <section id="library-section" class="library-section" hidden>
+                            <div class="section-title-row">
+                                <div>
+                                    <span class="eyebrow">ON YOUR DESK</span>
+                                    <h2>Your documents</h2>
+                                </div>
+                                <span id="library-subtitle" class="muted-label"></span>
+                            </div>
+                            <div id="document-grid" class="document-grid"></div>
+                        </section>
+                    </div>
+
+                    <section id="chat-view" class="chat-view" hidden>
+                        <header class="chat-heading">
+                            <button id="back-home" class="back-home" type="button">← <span>Library</span></button>
+                            <div class="chat-title-wrap">
+                                <span class="eyebrow">READING TOGETHER</span>
+                                <h1 id="chat-title">A new conversation</h1>
+                            </div>
+                            <button
+                                id="delete-document"
+                                class="icon-button delete-button"
+                                type="button"
+                                aria-label="Delete document"
+                                title="Delete document"
+                            >
+                                ⌫
+                            </button>
+                        </header>
+                        <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+                        <form id="chat-form" class="chat-composer">
+                            <label class="sr-only" for="chat-input">Ask about this document</label>
+                            <textarea
+                                id="chat-input"
+                                rows="1"
+                                maxlength="4000"
+                                placeholder="Ask a question about your document…"
+                                required
+                            ></textarea>
+                            <div class="composer-footer">
+                                <span class="composer-tip"><span>↳</span> Answers are grounded in your document</span>
+                                <button
+                                    id="send-message"
+                                    class="button button-green send-button"
+                                    type="submit"
+                                    aria-label="Send message"
+                                >
+                                    <span>Ask away</span><span class="button-arrow">↗</span>
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </section>
+            </section>
+            <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        </main>
+        <script src="/app.js" defer></script>
+    </body>
+</html>

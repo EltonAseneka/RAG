@@ -30,5 +30,23 @@ module.exports = [
             'prefer-template': 'error',
             'no-console': 'error'
         }
+    },
+    {
+        files: ['public/app.js'],
+        languageOptions: {
+            sourceType: 'script',
+            globals: {
+                ...globals.browser
+            }
+        }
+    },
+    {
+        files: ['public/service-worker.js'],
+        languageOptions: {
+            sourceType: 'script',
+            globals: {
+                ...globals.serviceworker
+            }
+        }
     }
 ];

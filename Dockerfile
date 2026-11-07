@@ -19,12 +19,15 @@ WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json rag.js morerag.js ./
+COPY server.js ./
 COPY lib ./lib
+COPY public ./public
 
-# Writable location for generated vector indexes (mount a volume here to persist them).
-RUN mkdir -p /app/vector && chown node:node /app/vector
+# Writable location for uploaded documents and generated vector indexes.
+RUN mkdir -p /app/vector /app/data && chown -R node:node /app/vector /app/data
 
 USER node
+EXPOSE 3000
 
 # Offline smoke test: loads the full pipeline (including native bindings) without calling any provider.
 CMD ["node", "-e", "require('./rag.js'); require('hnswlib-node'); console.log('SimpleRAG is ready')"]

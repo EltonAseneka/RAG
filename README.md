@@ -66,6 +66,8 @@ A modular, robust, and well-tested Retrieval-Augmented Generation (RAG) system b
 - **Smart Vector Caching**: Automatically computes cross-platform vector store paths. Reuses existing HNSWLib vector indexes on disk to eliminate re-indexing overhead on repeat queries.
 - **Provider Agnostic**: Configurable Chat LLMs (Google Gemini, OpenAI) and Embeddings models with automatic fallback.
 - **Multi-Document Support (`morerag.js`)**: Batch-indexing across entire folders and cross-document querying with error isolation.
+- **Responsive document-chat PWA**: Upload PDF, DOCX, text, and Markdown files, then chat about each document in an installable progressive web app.
+- **Backend-only Firebase integration**: Google OAuth, Firebase Auth sessions, and Firestore user data stay in Node.js. Uploaded files and HNSW indexes are isolated per user on server storage.
 - **Typed Error Hierarchy (`lib/errors.js`)**: Domain-specific error classes with machine-readable error codes (`DOCUMENT_NOT_FOUND`, `UNSUPPORTED_FORMAT`, `EMBEDDING_PROVIDER_ERROR`, `LLM_PROVIDER_ERROR`, `VECTOR_STORE_ERROR`, `VALIDATION_ERROR`).
 - **Structured Logging (`lib/logger.js`)**: Structured logger supporting `DEBUG`, `INFO`, `WARN`, `ERROR` levels and JSON/human formats.
 - **Zero Side-Effects on Import**: Safe to require in other projects, scripts, or test runners without triggering unprompted LLM calls or disk writes.
@@ -86,9 +88,12 @@ simplerag/
 │   └── dependabot.yml           # Automated weekly dependency updates
 ├── k8s/
 │   └── job.yaml                 # Kubernetes Job, input/vector PVCs, and query configuration
+├── public/                      # Responsive PWA frontend, manifest, and service worker
+├── server.js                    # Node.js web server, OAuth, uploads, chat API
 ├── files/                       # Sample documents (.pdf, .docx, etc.)
 ├── lib/
 │   ├── errors.js                # Custom typed error hierarchy
+│   ├── firebase-admin.js        # Server-side Firebase Admin initialization
 │   ├── logger.js                # Structured logger (JSON & text formats)
 │   └── schemas.js               # zod schemas for public API input validation
 ├── vector/                      # Generated HNSWLib indexes (git-ignored, built on first query)
@@ -143,14 +148,21 @@ Copy `.env.example` to `.env` and provide your API keys:
 cp .env.example .env
 ```
 
-| Variable                            | Required                   | Purpose                                         |
-| ----------------------------------- | -------------------------- | ----------------------------------------------- |
-| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Yes (for the Gemini LLM)   | Chat model and Google embeddings                |
-| `OPENAI_API_KEY`                    | Only for OpenAI embeddings | When set, OpenAI embeddings are used by default |
-| `LOG_LEVEL`                         | No (default `info`)        | `silent`, `error`, `warn`, `info`, or `debug`   |
-| `LOG_FORMAT`                        | No (default `text`)        | `text` or `json` (one JSON record per line)     |
-| `NODE_ENV`                          | No                         | `test` silences logs by default                 |
-| `DEBUG_TESTS`                       | No                         | Print test-setup diagnostics                    |
+| Variable                                    | Required                   | Purpose                                                                             |
+| ------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY`         | Yes (for the Gemini LLM)   | Chat model and Google embeddings                                                    |
+| `OPENAI_API_KEY`                            | Only for OpenAI embeddings | When set, OpenAI embeddings are used by default                                     |
+| `LOG_LEVEL`                                 | No (default `info`)        | `silent`, `error`, `warn`, `info`, or `debug`                                       |
+| `LOG_FORMAT`                                | No (default `text`)        | `text` or `json` (one JSON record per line)                                         |
+| `NODE_ENV`                                  | No                         | `test` silences logs by default                                                     |
+| `DEBUG_TESTS`                               | No                         | Print test-setup diagnostics                                                        |
+| `FIREBASE_API_KEY`                          | Web app                    | Firebase Auth REST exchange                                                         |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Web app                    | Google OAuth client for backend sign-in                                             |
+| `GOOGLE_APPLICATION_CREDENTIALS`            | Optional                   | Service-account JSON path; auto-detected if exactly one key is in `serviceaccount/` |
+| `FIREBASE_PROJECT_ID`                       | Optional                   | Firebase project override                                                           |
+| `APP_BASE_URL`                              | Web app                    | Public origin and OAuth callback URL                                                |
+| `SIMPLERAG_DATA_DIR`                        | No (default `data`)        | Persistent local uploads and vector indexes                                         |
+| `RAG_EMBEDDING_PROVIDER`                    | No (default `google`)      | Embeddings provider: `google` or `openai`                                           |
 
 ### 4. Docker
 
@@ -198,6 +210,50 @@ Change `DOC_PATH` and `QUERY` in the ConfigMap for each query. Delete the previo
 recreating it to run a changed query; the completed Job is also removed automatically after one
 hour. Vector indexes remain on the `simplerag-vectors` PVC. PVC provisioning requires a default
 StorageClass in the cluster.
+
+### Document chat PWA
+
+The Node.js web app serves a responsive, installable PWA and performs all Firebase operations on
+the server. Google sign-in uses Firebase Auth's Google provider: the backend completes Google
+OAuth, exchanges the Google identity with Firebase Auth's Identity Toolkit API, verifies the
+Firebase ID token with the Admin SDK, and keeps the resulting Firebase session in an HTTP-only cookie.
+No Firebase client SDK or direct Firebase calls are included in the browser. Firestore stores
+each user's document metadata and chat history. Original uploads and their HNSW vector indexes are
+stored in per-user directories under `SIMPLERAG_DATA_DIR`; mount persistent storage there in
+production. Uploaded files are limited to 25 MB and PDF, DOCX, TXT, and Markdown formats.
+
+The service-account JSON in `serviceaccount/` is ignored by Git. Keep the key private; do not
+commit it or paste its contents into chat. Firebase Console setup:
+
+1. Enable **Authentication → Sign-in method → Google**.
+2. Create a Google OAuth **Web application** client. Configure the same client ID and secret in
+   Firebase Authentication's Google provider settings. Add your app origin as an authorized
+   JavaScript origin and `${APP_BASE_URL}/auth/google/callback` as an authorized redirect URI.
+3. Configure the Firebase project's Web API key and the same Google OAuth client values in the
+   server environment. The Admin service-account key does not replace these OAuth settings.
+4. Ensure Firestore is enabled and set the service account's project (or `FIREBASE_PROJECT_ID`).
+
+Set `GOOGLE_APPLICATION_CREDENTIALS` to the service-account path if the directory does not contain
+exactly one JSON key. Copy `.env.example` to `.env`, then set the Firebase API key and Google OAuth
+client ID/secret. Configure `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) for Gemini chat and Google
+embeddings; set `OPENAI_API_KEY` and `RAG_EMBEDDING_PROVIDER=openai` to use OpenAI embeddings.
+Keep Firestore's client rules closed to direct access; this application uses the Admin SDK on the
+backend, which is not governed by Firebase client security rules.
+
+Run locally:
+
+```bash
+npm ci
+npm run start:web
+```
+
+Open `http://localhost:3000`. For production, serve the app over HTTPS, set `APP_BASE_URL` to the
+public HTTPS origin, and mount persistent storage at the configured data directory. The service
+worker caches only the public app shell; authentication, chat, and document API responses are
+never cached. When containerizing, build the image and run `node server.js`, mount persistent
+storage at `/app/data`, and mount the service-account key read-only with
+`GOOGLE_APPLICATION_CREDENTIALS` pointing to its in-container path. The default container command
+remains the offline smoke test.
 
 ---
 

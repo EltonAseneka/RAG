@@ -1,0 +1,20 @@
+{
+    "name": "SimpleRAG — your ideas, in conversation",
+    "short_name": "SimpleRAG",
+    "description": "A private, thoughtful space to explore your documents with AI.",
+    "id": "/",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#f7f5ed",
+    "theme_color": "#f7f5ed",
+    "icons": [
+        {
+            "src": "/icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}

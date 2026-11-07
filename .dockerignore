@@ -5,4 +5,6 @@ vector_index
 files
 .git
 .env
+serviceaccount
+data
 *.log
