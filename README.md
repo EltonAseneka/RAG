@@ -84,6 +84,8 @@ simplerag/
 │   ├── workflows/
 │   │   └── ci.yml               # CI: audit/lint/format, Node 20/22/24 tests, coverage, Docker
 │   └── dependabot.yml           # Automated weekly dependency updates
+├── k8s/
+│   └── job.yaml                 # Kubernetes Job, input/vector PVCs, and query configuration
 ├── files/                       # Sample documents (.pdf, .docx, etc.)
 ├── lib/
 │   ├── errors.js                # Custom typed error hierarchy
@@ -172,6 +174,30 @@ docker run --rm --env-file .env \
   -v simplerag-vectors:/app/vector \
   simplerag node rag.js /app/files/document.pdf "Your question"
 ```
+
+### Kubernetes batch query
+
+The manifest in `k8s/job.yaml` deploys SimpleRAG as a one-shot Kubernetes Job. It declares
+document and vector-store claims, keeps the query settings in a ConfigMap, and reads provider
+credentials from a Kubernetes Secret. The container runs as a non-root user with a read-only root
+filesystem; vector data persists in its PVC.
+
+Build the image and make it available to your cluster as `simplerag:1.0.0`. Create the
+`simplerag-provider-credentials` Secret in the `simplerag` namespace using your cluster's
+approved secret-management workflow. It may contain `GEMINI_API_KEY` or `GOOGLE_API_KEY` for
+Google, and `OPENAI_API_KEY` when using OpenAI embeddings. Do not commit credentials to the
+manifest. Populate the `simplerag-documents` PVC with a supported document at the path configured
+by `DOC_PATH` in the ConfigMap, then run:
+
+```bash
+kubectl apply -f k8s/job.yaml
+kubectl logs -n simplerag job/simplerag-query -f
+```
+
+Change `DOC_PATH` and `QUERY` in the ConfigMap for each query. Delete the previous Job before
+recreating it to run a changed query; the completed Job is also removed automatically after one
+hour. Vector indexes remain on the `simplerag-vectors` PVC. PVC provisioning requires a default
+StorageClass in the cluster.
 
 ---
 

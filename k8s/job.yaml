@@ -1,0 +1,132 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+    name: simplerag
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+    name: simplerag-query
+    namespace: simplerag
+data:
+    DOC_PATH: /app/documents/Designing_Data-Intensive_Applications_TH.pdf
+    QUERY: Summarize the main ideas in this document.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: simplerag-documents
+    namespace: simplerag
+spec:
+    accessModes:
+        - ReadWriteOnce
+    resources:
+        requests:
+            storage: 10Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+    name: simplerag-vectors
+    namespace: simplerag
+spec:
+    accessModes:
+        - ReadWriteOnce
+    resources:
+        requests:
+            storage: 2Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+    name: simplerag-query
+    namespace: simplerag
+spec:
+    backoffLimit: 0
+    ttlSecondsAfterFinished: 3600
+    template:
+        spec:
+            automountServiceAccountToken: false
+            restartPolicy: Never
+            securityContext:
+                runAsNonRoot: true
+                runAsUser: 1000
+                runAsGroup: 1000
+                fsGroup: 1000
+                seccompProfile:
+                    type: RuntimeDefault
+            containers:
+                - name: simplerag
+                  image: simplerag:1.0.0
+                  imagePullPolicy: IfNotPresent
+                  command:
+                      - /bin/sh
+                      - -c
+                  args:
+                      - exec node rag.js "$DOC_PATH" "$QUERY"
+                  env:
+                      - name: DOC_PATH
+                        valueFrom:
+                            configMapKeyRef:
+                                name: simplerag-query
+                                key: DOC_PATH
+                      - name: QUERY
+                        valueFrom:
+                            configMapKeyRef:
+                                name: simplerag-query
+                                key: QUERY
+                      - name: GEMINI_API_KEY
+                        valueFrom:
+                            secretKeyRef:
+                                name: simplerag-provider-credentials
+                                key: GEMINI_API_KEY
+                                optional: true
+                      - name: GOOGLE_API_KEY
+                        valueFrom:
+                            secretKeyRef:
+                                name: simplerag-provider-credentials
+                                key: GOOGLE_API_KEY
+                                optional: true
+                      - name: OPENAI_API_KEY
+                        valueFrom:
+                            secretKeyRef:
+                                name: simplerag-provider-credentials
+                                key: OPENAI_API_KEY
+                                optional: true
+                      - name: NODE_ENV
+                        value: production
+                      - name: LOG_FORMAT
+                        value: json
+                      - name: LOG_LEVEL
+                        value: info
+                  securityContext:
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                          drop:
+                              - ALL
+                  resources:
+                      requests:
+                          cpu: 250m
+                          memory: 512Mi
+                      limits:
+                          cpu: '1'
+                          memory: 2Gi
+                  volumeMounts:
+                      - name: documents
+                        mountPath: /app/documents
+                        readOnly: true
+                      - name: vectors
+                        mountPath: /app/vector
+                      - name: tmp
+                        mountPath: /tmp
+            volumes:
+                - name: documents
+                  persistentVolumeClaim:
+                      claimName: simplerag-documents
+                      readOnly: true
+                - name: vectors
+                  persistentVolumeClaim:
+                      claimName: simplerag-vectors
+                - name: tmp
+                  emptyDir: {}
